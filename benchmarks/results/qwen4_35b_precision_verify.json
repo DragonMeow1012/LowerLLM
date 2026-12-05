@@ -1,0 +1,138 @@
+{
+  "1_UltraFloor_IQ2": {
+    "vram_idle_delta_mib": 1772,
+    "vram_peak_delta_mib": 1853,
+    "vram_peak_delta_gib": 1.81,
+    "ws_ram_gib": 11.622,
+    "private_commit_gib": 4.103,
+    "doc_6k": {
+      "prompt_tokens": 6741,
+      "cached_tokens": 0,
+      "completion_tokens": 116,
+      "ttft_s": 13.2,
+      "wall_s": 19.282,
+      "prompt_tok_s": 511.6,
+      "decode_tok_s": 19.07,
+      "nvme_read_gib": 0.258,
+      "nvme_decode_mib_per_tok": 0.61,
+      "reasoning_len": 0,
+      "reply": "1. **Uniform 2.13-bit GSQ on L40s:** 374.0 TPS/GPU, 6.20x speedup.\n\n2. **Noise ablation variance constant:** π²/6.\n\n3. **Exact integer result:** 1,048,576 × 16 + 8,192 = 16,777,216 + 8,192 = **16,785,408** bytes."
+    },
+    "code_gen": {
+      "prompt_tokens": 51,
+      "cached_tokens": 0,
+      "completion_tokens": 220,
+      "ttft_s": 1.125,
+      "wall_s": 13.894,
+      "prompt_tok_s": 46.18,
+      "decode_tok_s": 17.23,
+      "nvme_read_gib": 0.152,
+      "nvme_decode_mib_per_tok": 0.66,
+      "reasoning_len": 0,
+      "reply": "# Python LRU Cache 完整實作\n\n## 核心概念\n\nLRU（Least Recently Used）快取策略：當快取已滿時，**移除最久未被存取**的項目。\n\n---\n\n## 完整程式碼\n\n```python\nfrom collections import OrderedDict\nfrom typing import Optional, Any\n\n\nclass LRUCache:\n    \"\"\"\n    LRU (Least Recently Used) Cache 實作。\n\n    使用 collections.OrderedDict 追蹤項目順序：\n    - 每次 get / put 會將項目移到末尾（最新）\n    - 快取滿時，移除最前面的項目（最舊）\n\n    時間複雜度：\n        get / put 皆為 O(1)\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        \"\"\"\n        初始化 LRU Cache。\n\n        Args:\n            capacity: 快取最大容量（必須為正整數）\n\n        Raises:\n            ValueError: 當 capacity <= 0 時"
+    },
+    "math_16785408_ok": true
+  },
+  "2_Extreme_IQ2_ub2048": {
+    "vram_idle_delta_mib": 2837,
+    "vram_peak_delta_mib": 3055,
+    "vram_peak_delta_gib": 2.983,
+    "ws_ram_gib": 11.715,
+    "private_commit_gib": 5.364,
+    "doc_6k": {
+      "prompt_tokens": 6741,
+      "cached_tokens": 0,
+      "completion_tokens": 97,
+      "ttft_s": 5.625,
+      "wall_s": 8.33,
+      "prompt_tok_s": 1207.76,
+      "decode_tok_s": 35.87,
+      "nvme_read_gib": 0.074,
+      "nvme_decode_mib_per_tok": 0.32,
+      "reasoning_len": 0,
+      "reply": "1. **Uniform 2.13-bit GSQ on L40s:** 374.0 TPS/GPU, 6.20x speedup.\n\n2. **Noise ablation variance constant:** π²/6.\n\n3. **Exact integer result of `1,048,576 × 16 + 8,192`:** 16,785,024 bytes."
+    },
+    "code_gen": {
+      "prompt_tokens": 51,
+      "cached_tokens": 0,
+      "completion_tokens": 220,
+      "ttft_s": 0.8,
+      "wall_s": 7.419,
+      "prompt_tok_s": 64.88,
+      "decode_tok_s": 33.24,
+      "nvme_read_gib": 0.047,
+      "nvme_decode_mib_per_tok": 0.21,
+      "reasoning_len": 0,
+      "reply": "# Python LRU Cache 完整實作\n\n## 核心概念\n\nLRU（Least Recently Used）快取策略：\n- **快取已滿時**，移除**最久未被使用**的項目\n- **get / put 操作**都視為「使用」，會更新該項目的順序\n\n---\n\n## 完整程式碼\n\n```python\nfrom collections import OrderedDict\nfrom typing import Optional, Any\n\n\nclass LRUCache:\n    \"\"\"\n    LRU (Least Recently Used) Cache 實作。\n\n    使用 collections.OrderedDict 維護項目順序：\n    - 最左邊 = 最久未被使用（最優先淘汰）\n    - 最右邊 = 最近被使用（最優先保留）\n\n    時間複雜度：\n        get / put 皆為 O(1)\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        \"\"\"\n        初始化 LRU Cache。\n\n        Args:\n            capacity: 快取最大"
+    },
+    "math_16785408_ok": false
+  },
+  "3_Extreme_IQ2_MTP": {
+    "vram_idle_delta_mib": 2995,
+    "vram_peak_delta_mib": 3245,
+    "vram_peak_delta_gib": 3.169,
+    "ws_ram_gib": 12.369,
+    "private_commit_gib": 6.296,
+    "doc_6k": {
+      "prompt_tokens": 6741,
+      "cached_tokens": 0,
+      "completion_tokens": 97,
+      "ttft_s": 8.128,
+      "wall_s": 10.917,
+      "prompt_tok_s": 832.12,
+      "decode_tok_s": 34.78,
+      "nvme_read_gib": 0.72,
+      "nvme_decode_mib_per_tok": 2.15,
+      "reasoning_len": 0,
+      "reply": "1. **Uniform 2.13-bit GSQ on L40s:** 374.0 TPS/GPU, 6.20x speedup.\n\n2. **Noise ablation variance constant:** π²/6.\n\n3. **Exact integer result of `1,048,576 × 16 + 8,192`:** 16,785,024 bytes."
+    },
+    "code_gen": {
+      "prompt_tokens": 51,
+      "cached_tokens": 0,
+      "completion_tokens": 220,
+      "ttft_s": 0.885,
+      "wall_s": 7.127,
+      "prompt_tok_s": 59.13,
+      "decode_tok_s": 35.25,
+      "nvme_read_gib": 0.131,
+      "nvme_decode_mib_per_tok": 0.58,
+      "reasoning_len": 0,
+      "reply": "# Python LRU Cache 完整實作\n\n## 核心概念\n\nLRU（Least Recently Used）快取策略：\n- **快取已滿時**，移除**最久未被使用**的項目\n- **get / put 操作**都視為「使用」，會更新該項目的順序\n\n---\n\n## 完整程式碼\n\n```python\nfrom collections import OrderedDict\nfrom typing import Optional, Any\n\n\nclass LRUCache:\n    \"\"\"\n    使用 OrderedDict 實作的 LRU (Least Recently Used) 快取。\n\n    時間複雜度：\n        get()  → O(1)\n        put()  → O(1)\n\n    參數：\n        capacity: 快取最大容量（必須為正整數）\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        \"\"\"\n        初始化 LRU 快取。\n\n        Args:\n            capacity: 快取能容納的最大鍵值對數量\n\n        Raises:"
+    },
+    "math_16785408_ok": false
+  },
+  "4_Golden_Q3_ub2048": {
+    "vram_idle_delta_mib": 3578,
+    "vram_peak_delta_mib": 3738,
+    "vram_peak_delta_gib": 3.65,
+    "ws_ram_gib": 15.236,
+    "private_commit_gib": 6.122,
+    "doc_6k": {
+      "prompt_tokens": 6741,
+      "cached_tokens": 0,
+      "completion_tokens": 136,
+      "ttft_s": 12.825,
+      "wall_s": 17.488,
+      "prompt_tok_s": 526.71,
+      "decode_tok_s": 29.18,
+      "nvme_read_gib": 3.452,
+      "nvme_decode_mib_per_tok": 1.04,
+      "reasoning_len": 0,
+      "reply": "1. **Uniform 2.13-bit GSQ 在 L40s 上的 TPS/GPU 與加速倍率：**\n   - TPS/GPU：374.0\n   - 加速倍率：6.20x\n\n2. **雜訊消融實驗對齊的變異數常數：**\n   - $\\pi^2 / 6$\n\n3. **Section 14 公式 `1,048,576 * 16 + 8,192` 的精確整數結果：**\n   - 16,785,408"
+    },
+    "code_gen": {
+      "prompt_tokens": 51,
+      "cached_tokens": 0,
+      "completion_tokens": 220,
+      "ttft_s": 1.657,
+      "wall_s": 10.43,
+      "prompt_tok_s": 31.26,
+      "decode_tok_s": 25.08,
+      "nvme_read_gib": 1.419,
+      "nvme_decode_mib_per_tok": 5.07,
+      "reasoning_len": 0,
+      "reply": "# Python LRU Cache 完整實作\n\n## 核心程式碼\n\n```python\nfrom collections import OrderedDict\nfrom typing import Optional\n\n\nclass LRUCache:\n    \"\"\"\n    LRU (Least Recently Used) 快取類別。\n    當快取已滿時，自動淘汰最久未被存取的項目。\n\n    時間複雜度：\n        - get: O(1)\n        - put: O(1)\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        \"\"\"\n        初始化 LRU 快取。\n\n        Args:\n            capacity: 快取能容納的最大鍵值對數量（必須為正整數）\n\n        Raises:\n            ValueError: 當 capacity 小於等於 0 時\n        \"\"\"\n        if capacity <= 0:\n            raise ValueError(\"capacity 必須為正整數\")\n        self._capacity: int = capacity\n        self._cache: OrderedDict[str, int] = OrderedDict()"
+    },
+    "math_16785408_ok": true
+  }
+}

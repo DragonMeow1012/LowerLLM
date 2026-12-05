@@ -1,0 +1,29 @@
+# Large Model Weights & Downloaded Engine Binaries (NEVER COMMIT)
+models/
+tools/
+bin/
+bin_*/
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.zip
+*.rar
+
+# Runtime Caches & Logs
+slot_cache/
+slot_cache_*/
+data/
+**/logs/
+*.log
+.cache/
+
+# Python & IDE
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.vscode/
+.idea/
