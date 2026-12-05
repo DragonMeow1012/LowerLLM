@@ -399,7 +399,7 @@ def stream_bench_call(
     timings: dict = {}
     usage: dict = {}
 
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=300)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=900)
     try:
         conn.request("POST", "/v1/chat/completions", json.dumps(req, ensure_ascii=False).encode("utf-8"), {"Content-Type": "application/json"})
         res = conn.getresponse()

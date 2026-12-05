@@ -10,6 +10,11 @@ from huggingface_hub import hf_hub_download
 REPO = "unsloth/Qwen4-35B-A3B-GGUF"
 
 QUANT_MAP = {
+    "BF16": [
+        "BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf",
+        "BF16/Qwen4-35B-A3B-BF16-00002-of-00003.gguf",
+        "BF16/Qwen4-35B-A3B-BF16-00003-of-00003.gguf",
+    ],
     "UD-Q3_K_XL": [
         "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
         "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf",
