@@ -18,7 +18,7 @@
 | **高階顯卡 `RTX 4090`** *(主模型進顯存 Q4)* | **`22 ~ 24 GB` VRAM** | `1,008 GB/s` (GDDR6X) | **`~180 ~ 225 tok/s`** | **`~140 ~ 170 tok/s`** | 單卡 24G 緊繃塞入 4-bit 專家 |
 | **Apple `Mac Studio M2/M3 Ultra`** *(統一記憶體)* | **`64 ~ 128 GB+` Unified** | `800 GB/s` | **`~125 ~ 150+ tok/s`** *(M-Max 約 `65~95`)* | **`~100 ~ 130 tok/s`** | 大容量高頻寬統一記憶體，適合超長上下文 |
 | **🎯 本專案：平台 A 桌機低顯存三級分流** | **僅 `1.77 ~ 3.65 GiB` VRAM** *(+ 12~16G RAM)* | `~75 GB/s` (DDR5-5600) | **`25.1 ~ 36.2 tok/s`** *(預填 527~1208 t/s)* | **`25.9 ~ 40.0 tok/s`** *(預填 1080~1443 t/s)* | **僅用 ~1/8 顯存，達成人眼閱讀速度 3 倍以上的流暢度** |
-| **🎯 本專案：平台 B 筆電低顯存三級分流** | **僅 `1.8 ~ 4.3 GB` VRAM** *(+ 筆電 RAM)* | `~60~70 GB/s` | *(待補測)* | **`~22 tok/s`** *(預填 900+ t/s)* | 多程式共用 `8GB` 顯卡筆電仍可流暢秒回 |
+| **🎯 本專案：平台 B 筆電低顯存三級分流** | **僅 `1.8 ~ 4.3 GB` VRAM** *(+ 筆電 RAM)* | `~60~70 GB/s` | **`16.3 ~ 23.4 tok/s`** *(預填 279~698 t/s)* | **`~22 tok/s`** *(預填 900+ t/s)* | 多程式共用 `8GB` 顯卡筆電仍可流暢秒回 |
 
 ### 2. 模型精度與官方基準差距參考
 * **稀疏 MoE vs 同代稠密模型（Google 官方評測）**：
@@ -33,13 +33,13 @@
 
 ## 二、本專案雙測試平台硬體規格
 
-| 硬體項目 | 🖥️ **平台 A：個人桌機測試環境（已完成實測）** | 💻 **平台 B：個人筆電測試環境（待補測對照）** |
+| 硬體項目 | 🖥️ **平台 A：個人桌機測試環境（已完成實測）** | 💻 **平台 B：個人筆電測試環境（已完成實測）** |
 | :--- | :--- | :--- |
-| **CPU** | Intel Core i7-14700KF（20C / 28T，`--threads 20 --threads-batch 28`） | *(待補測)* |
-| **系統記憶體 (RAM)** | 32 GB DDR5-5600（16 GB × 2 雙通道） | *(待補測)* |
-| **GPU 與匯流排** | NVIDIA GeForce RTX 4080 SUPER（PCIe 4.0 x16）<br>*(透過 `DualHardwareBalloon` 硬體氣球強制鎖死可用顯存上限於 `1.85G ~ 4.05G`)* | NVIDIA GeForce RTX 4060 8GB（PCIe 4.0 x8） |
-| **模型存放硬碟 (SSD)** | Crucial P3 Plus 1TB PCIe 4.0 NVMe SSD (`CT1000P3PSSD8`) | *(待補測)* |
-| **推論引擎版本** | `llama.cpp b12977`（CUDA 13.5 x64） | `llama.cpp b12977+`（CUDA 12.4 / 13.5 x64） |
+| **CPU** | Intel Core i7-14700KF（20C / 28T，`--threads 20 --threads-batch 28`） | Intel Core i5-12500H（12C / 16T，4P+8E，`--threads 12 --threads-batch 14`） |
+| **系統記憶體 (RAM)** | 32 GB DDR5-5600（16 GB × 2 雙通道） | 32 GB DDR5-4800（16 GB × 2 雙通道） |
+| **GPU 與匯流排** | NVIDIA GeForce RTX 4080 SUPER（PCIe 4.0 x16）<br>*(透過 `DualHardwareBalloon` 硬體氣球強制鎖死可用顯存上限於 `1.85G ~ 4.05G`)* | NVIDIA GeForce RTX 4060 Laptop GPU 8GB（PCIe 4.0 x8）<br>*(未使用硬體氣球，顯存不設上限)* |
+| **模型存放硬碟 (SSD)** | Crucial P3 Plus 1TB PCIe 4.0 NVMe SSD (`CT1000P3PSSD8`) | Micron 3400 512GB PCIe 4.0 NVMe SSD (`MTFDKBA512TFH`) |
+| **推論引擎版本** | `llama.cpp b12977`（CUDA 13.5 x64） | `llama.cpp b12977`（CUDA 12.4 x64；驅動 610.62 回報 CUDA 13.3） |
 
 ---
 
@@ -68,19 +68,23 @@
 
 ---
 
-## 四、平台 B（個人筆電 RTX 4060 8G）同檔位實測對照表 *(待補測填入)*
+## 四、平台 B（個人筆電 i5-12500H + DDR5-4800 + RTX 4060 8G）同檔位實測對照表
 
 在筆電執行 `python benchmarks/run_lowvram_bench.py` 即可自動偵測本機規格與已下載模型，並輸出以下格式的 Markdown 表格列：
 
-### 1. `Qwen4-35B-A3B` 筆電端實測表 *(預留填寫)*
+### 1. `Qwen4-35B-A3B` 筆電端實測表
 
 | 測試檔位 | 閒置顯存 | **峰值顯存 (`VRAM`)** | **系統 RAM (`Working Set`)** | **6.7K 長文讀取 (`Prefill` / `TTFT`)** | **長文回答吐字 (`Decode`)** | **程式生成吐字 (`Decode`)** | **8 位數精確算數** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1_UltraFloor_IQ2 (退20層)** | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` |
-| **1A_Extreme_IQ2_ub512 (省顯存)** | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` |
-| **2_Extreme_IQ2_ub2048 (全速)** | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` |
-| **3_GoldenLite_IQ3_ub1024** | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` |
-| **4_Golden_Q3_ub2048 (32K)** | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` | `TBD` |
+| **1_UltraFloor_IQ2 (退20層)** | `1619 MiB` | **`1705 MiB` (`1.67 GiB`)** | `11.60 GiB` | **`307.6 tok/s`** (`21.90s`) | **`12.3 tok/s`** | `10.1 tok/s` | ✅ `16,785,408` |
+| **1A_Extreme_IQ2_ub512 (省顯存)** | `2155 MiB` | **`2233 MiB` (`2.18 GiB`)** | `11.61 GiB` | **`368.3 tok/s`** (`18.29s`) | **`23.4 tok/s`** | `18.3 tok/s` | ✅ `16,785,408` |
+| **2_Extreme_IQ2_ub2048 (全速)** | `2685 MiB` | **`2907 MiB` (`2.84 GiB`)** | `11.69 GiB` | **`698.0 tok/s`** (`9.67s`) | **`22.4 tok/s`** | `21.1 tok/s` | ❌ `16,785,024` |
+| **3_GoldenLite_IQ3_ub1024** | — (未測) | — (未測) | — (未測) | — (未測) | — (未測) | — (未測) | — (未測) |
+| **4_Golden_Q3_ub2048 (32K)** | `3427 MiB` | **`3627 MiB` (`3.54 GiB`)** | `18.40 GiB` | **`279.2 tok/s`** (`24.13s`) | **`19.9 tok/s`** | `16.3 tok/s` | ✅ `16,785,408` |
+
+> **測試條件**：`llama.cpp b12977`（CUDA 12.4 版）、`--threads 12 --threads-batch 14`、`--reasoning off`，原始數據見 [`benchmarks/results/platform_b_bench.json`](../benchmarks/results/platform_b_bench.json)。各項皆為單次量測；量測時背景仍有常駐服務與編輯器，壓測前可用 RAM 約 `16.4 GiB`。`4_Golden_Q3` 讀 6.7K 長文期間從 SSD 補讀 `2.9 GiB`。`UD-IQ3_XXS` 未下載故未測。
+>
+> **1080p 讀圖熱態 `TTFT`**（`start_qwen4_server.py` 各 profile，`--no-mmproj-offload`；連續三張不同的 1920×1080 圖，取第 2、3 張）：`extreme_iq2_lowvram` `9.9 ~ 10.0s`（首張 `11.5s`）、`extreme_iq2_fast` `9.9 ~ 10.4s`（首張 `11.0s`）、`golden_q3` `11.6 ~ 12.0s`（首張 `24.2s`）。
 
 ### 2. `Gemma-4-26B-A4B` 筆電端已測參考紀錄 *(RTX 4060 8G，Q4 量化版對照)*
 
