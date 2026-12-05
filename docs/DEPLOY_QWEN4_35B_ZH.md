@@ -1,6 +1,6 @@
 # `Qwen4-35B-A3B` 低顯存三級分流部署教學（`1.8G ~ 3.6G VRAM`）
 
-本教學示範如何在消費級顯卡或筆電（如 `RTX 4060 Laptop 8GB`）上，使用標準 `llama.cpp`（`>= b12977`）部署 `unsloth/Qwen4-35B-A3B-GGUF`（`35B` MoE 主模型 ＋ `20.48B` Engram 記憶表 ＋ 原生視覺 `mmproj-F16`）。
+本教學示範如何在消費級顯卡或筆電（如 `RTX 4060 8GB`）上，使用標準 `llama.cpp`（`>= b12977`）部署 `unsloth/Qwen4-35B-A3B-GGUF`（`35B` MoE 主模型 ＋ `20.48B` Engram 記憶表 ＋ 原生視覺 `mmproj-F16`）。
 
 ---
 
