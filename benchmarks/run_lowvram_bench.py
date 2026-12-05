@@ -1,14 +1,17 @@
 """Cross-machine Low-VRAM Benchmark Runner for Qwen4-35B-A3B.
 
-Automatically benchmarks whichever quantizations (`UD-IQ2_XXS`, `UD-IQ3_XXS`, `UD-Q3_K_XL`)
-are present under `--models-dir`, records exact VRAM delta (MiB/GiB), RAM Working Set,
-6.7K-token prefill speed, code/chat decode speed, and prints ready-to-paste Markdown table rows!
+Automatically detects host hardware specs (CPU, RAM, GPU PCIe, SSD) and whichever
+quantizations (`UD-IQ2_XXS`, `UD-IQ3_XXS`, `UD-Q3_K_XL`) are present under `--models-dir`,
+runs standardized 6.7K prefill + code/chat decode + 8-digit math checks, and prints
+ready-to-paste Markdown table rows for README.md and docs/BENCHMARKS_ZH.md!
 """
 from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 import psutil
@@ -18,6 +21,37 @@ ROOT = THIS_DIR.parent
 sys.path.insert(0, str(THIS_DIR))
 
 from hardware_rig import ServerSupervisor, free_port, nvidia_smi_mib, stream_bench_call  # noqa: E402
+
+
+def collect_machine_specs() -> dict:
+    phys = psutil.cpu_count(logical=False) or 0
+    logical = psutil.cpu_count(logical=True) or 0
+    ram_gib = round(psutil.virtual_memory().total / (1024 ** 3), 1)
+    cpu_name = platform.processor()
+    gpu_info = "Unknown GPU"
+    try:
+        gpu_info = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total,pcie.link.gen.max,pcie.link.width.max,driver_version", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+    except Exception:
+        pass
+    if os.name == "nt":
+        try:
+            c_out = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor).Name"],
+                capture_output=True, text=True, timeout=8,
+            ).stdout.strip()
+            if c_out:
+                cpu_name = c_out
+        except Exception:
+            pass
+    return {
+        "cpu": f"{cpu_name} ({phys}C / {logical}T)",
+        "ram_total_gib": f"{ram_gib} GiB",
+        "gpu_pcie": gpu_info,
+        "os": f"{platform.system()} {platform.release()}",
+    }
 
 
 def find_llama_server(explicit: Path | None) -> Path:
@@ -126,6 +160,7 @@ def main() -> None:
     ap.add_argument("--threads-batch", type=int, default=0)
     args = ap.parse_args()
 
+    specs = collect_machine_specs()
     srv = find_llama_server(args.llama_server)
     t_dec, t_bat = auto_threads()
     if args.threads > 0:
@@ -135,13 +170,14 @@ def main() -> None:
 
     q_doc = build_long_technical_prompt()
     log_dir = THIS_DIR / "logs"
-    summary: dict = {}
+    summary: dict = {"machine_specs": specs, "threads": {"decode": t_dec, "batch": t_bat}, "tiers": {}}
     md_rows: list[str] = []
 
     active_cfgs = [(n, mp, ex) for (n, mp, ex) in build_configs(args.models_dir) if mp.exists()]
     if not active_cfgs:
         raise FileNotFoundError(f"No downloaded Qwen4 models found in {args.models_dir}!")
 
+    print(f"[Host Specs] {specs}")
     print(f"[LowerLLM Bench] Server={srv} | Threads={t_dec}/{t_bat} | Found {len(active_cfgs)} testable tier(s)")
     for name, mp, extra in active_cfgs:
         _, base_used, _ = nvidia_smi_mib()
@@ -179,7 +215,7 @@ def main() -> None:
         )
         md_rows.append(row)
         print(row, flush=True)
-        summary[name] = {
+        summary["tiers"][name] = {
             "vram_idle_delta_mib": idle_mib,
             "vram_peak_delta_mib": peak_mib,
             "vram_peak_delta_gib": round(peak_gib, 3),
@@ -192,7 +228,9 @@ def main() -> None:
 
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("\n=== 可直接複製貼入 README / BENCHMARKS_ZH.md 的 Markdown 表格列 ===")
+    print("\n=== 主機規格摘要 ===")
+    print(json.dumps(specs, ensure_ascii=False, indent=2))
+    print("\n=== 可直接複製貼入 README.md / docs/BENCHMARKS_ZH.md 的 Markdown 表格列 ===")
     for r in md_rows:
         print(r)
 

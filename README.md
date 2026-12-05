@@ -1,40 +1,57 @@
 # LowerLLM — 如何在 `1.8G ~ 4.0G` 低顯存下流暢運行大語言／多模態模型
 
-聚焦於 **`1.8 GiB ~ 4.0 GiB` 低顯存（VRAM）** 環境，不需修改 `llama.cpp` 原始碼、不需重訓模型，透過 **GGUF 二進位張量拆解與三級記憶分流（VRAM + RAM + NVMe SSD）調校配方**，在消費級顯卡或筆電上流暢運行 **`Qwen4-35B-A3B`（總參數 `55.5B`）** 與 **`Gemma-4-26B-A4B`** 等原生多模態模型。
+聚焦於 **`1.8 GiB ~ 4.0 GiB` 低顯存（VRAM）** 環境，不需修改 `llama.cpp` 原始碼、不需重訓模型，透過 **動態混合量化選型、GGUF 二進位張量拆解與三級記憶分流（VRAM + RAM + NVMe SSD）調校配方**，在一般消費級顯卡或筆電（如 `RTX 4060 8GB` 多程式共用環境）上流暢運行 **`Qwen4-35B-A3B`（總參數 `55.5B`）** 與 **`Gemma-4-26B-A4B`** 等原生多模態大模型。
+
+> 📌 **個人實測與硬體差異聲明**：本專案所列平台 A / B 數據皆為作者個人電腦實機測試紀錄。每台電腦的實際表現會因**記憶體通道數與時脈（單/雙通道、DDR4/DDR5）、PCIe 通道寬度（如桌機 `x16` vs 筆電 `x8`）、NVMe SSD 隨機讀速、散熱功耗牆及背景常駐程式**而有所不同。
 
 ---
 
-## 一、核心調校原理（`1.8G ~ 4.0G` 顯存不卡頓的關鍵）
+## 一、破除主流迷思：為什麼這套作法違反很多常見認知？
 
-完整原理解析與避坑細節見 **[docs/PRINCIPLES_AND_TUNING_ZH.md](docs/PRINCIPLES_AND_TUNING_ZH.md)**：
+大多數人對本地跑模型的印象仍停留在「純稠密模型（Dense）」時代（完整原理解析見 **[docs/PRINCIPLES_AND_TUNING_ZH.md](docs/PRINCIPLES_AND_TUNING_ZH.md)**）：
 
-1. **三級儲存精準分工**：
-   - **GPU 顯存 (`1.8 ~ 3.7 GiB`)**：只留每字 100% 必算的輕量注意力主幹（僅 `1.36 ~ 1.91 GiB`）與獨立輸出分類頭 `output.weight`（`~0.38 GiB`）。
-   - **系統記憶體 RAM (`11 ~ 17 GiB`)**：以 `--cpu-moe` 存放稀疏路由專家（每字僅喚醒 `~3B–4B` 參數），並以 `--no-mmproj-offload` 讓 `mmproj-F16` 視覺投影器在純文字時佔用 **`0 MB` 顯存**。
-   - **NVMe SSD (`10.73 GiB` 零記憶體區)**：以 `--load-mode mmap --lazy-mode on` 將 `Qwen4` 的 `20.48B` 靜態詞組表（`per_layer_token_embd.weight`）留在 SSD 按需讀取（每字僅讀 `~0.2 MiB`）。
-2. **四條必設黃金規則**：
-   - **無痛退讓純查表與閒置層**：`-ot "(per_layer_token_embd.*|token_embd\.weight|blk\.40\..*)=CPU"` 立省 `~730 MiB` 顯存且 **0% 掉速**。
-   - **退層時嚴格保護全局／稀疏注意力層**：保留 Qwen4 的第 `3,7,11,15,19,23,27,31,35,39` 層與 Gemma-4 的第 `5,11,17,23,29` 層在 GPU；且筆電上不宜退超過 6~8 層主幹以免擠爆雙通道 RAM 頻寬。
-   - **保留 GPU `op_offload` 並放大 `--ubatch-size` (`1024~2048`)**：減少 4 倍重複 PCIe 專家搬運，長文預填可突破 **`1,200+ tok/s`**。
-   - **使用對稱 KV 快取型別**：固定設 `-ctk q8_0 -ctv q8_0` 或 `-ctk q4_0 -ctv q4_0`，避開 `-ctk q8_0 -ctv q4_0` 缺少預編譯核心而退回 `F16` 慢速重算的隱藏坑。
+1. **迷思：「壓到 `3-bit`（`Q3`）一定會嚴重降智」→ 真相：動態混合量化保護了核心主幹**
+   - 原生未量化 `BF16` 的 `Qwen4-35B-A3B` 高達 **`105.06 GiB`**；而現代動態混合量化（如 **`UD-Q3_K_XL`，`28.76 GiB`**）採用**「主幹留 `8-bit / BF16`、只把專家壓成 `3-bit`」**：
+     - 全部 40 層注意力主幹保留 **`Q8_0`（8-bit）與原生 `BF16 / F32`**、輸出頭 `output.weight` 保留 **`Q6_K`（6.5-bit）**、Engram 詞組表保留 **`IQ4_NL`（4.5-bit）**；
+     - 只有高冗餘的 256 個稀疏專家被壓成 `~3.4-bit`。體積砍了近 4 倍，日常對話、寫程式與 8 位數精確算數**幾乎感覺不到降智**！
+2. **迷思：「用到系統 RAM 或 SSD 就會掉成 `1~3 tok/s` 幻燈片」→ 真相：每字只搬 3% 專家**
+   - 傳統稠密模型溢出到 RAM 每字要硬搬 `13+ GB` 才會卡死在 `4~5 tok/s`；但 `35B-A3B` 每字**只喚醒 3.1% 專家（僅讀約 `1.5~2.0 GB` RAM）**，雙通道記憶體即可跑出 **`25 ~ 36 tok/s`**；而放在 NVMe SSD 上的 `10.73 GiB` Engram 詞組表透過 `--lazy-mode on` 每字僅隨機查表讀 **`~0.2 MiB`**，完全不佔 RAM 也不卡硬碟。
+3. **迷思：「顯存不夠就調小 `-ngl`」→ 真相：砍 `-ngl` 會誤踢輸出頭導致速度腰斬**
+   - 直接調小 `-ngl` 會把尾端最吃重的全局注意力層與 25 萬詞輸出頭踢回 CPU；正確作法是 `-ngl 99 --cpu-moe` 搭配 `-ot` 只退純查表張量（`token_embd.weight`）與輕量線性／滑動視窗層，並固定使用對稱 KV 型別（`-ctk q8_0 -ctv q8_0` 或 `-ctk q4_0 -ctv q4_0`）避開官方 CUDA 版退回 `F16` 慢速重算的隱藏坑。
 
 ---
 
-## 二、測試硬體平台對照
+## 二、與「真正滿血版 ／ 高顯存頂級硬體」的真實差距對照
 
-| 項目 | 🖥️ **平台 A：桌機測試機（已完成實測）** | 💻 **平台 B：筆電測試機（待補測對照）** |
+這套方案並非沒有代價——我們是用**「約 1/6 的硬體吞吐上限與 1%~2% 的極限量化誤差」，換取「少花 85% 顯存（`32G → 1.8~3.7G`）仍保持人眼閱讀速度 3 倍以上的流暢度」**：
+
+| 對照環境 / 等級 | 顯存 / 記憶體投入 | `Qwen4-35B-A3B` 吐字速度 | `Gemma-4-26B-A4B` 吐字速度 | 精度與能力表現（官方與社群參考數據） |
+| :--- | :--- | :--- | :--- | :--- |
+| **原生 `BF16` 滿血版** *(多卡伺服器)* | **`120 GB+` VRAM** *(105 GiB)* | `~150 ~ 300+ tok/s` | `~200+ tok/s` | **100% 原始無損基準**（`Gemma-4-26B` 官方 `MMLU-Pro 82.6%` / `GPQA 82.3%`；同代稠密 `31B` 為 `85.2% / 84.3%`） |
+| **頂級顯卡 `RTX 5090`** *(32G GDDR7 全顯存)* | **`24 ~ 32 GB` VRAM** | **`~170 ~ 278 tok/s`** | **`~240 ~ 260+ tok/s`** | 4-bit 動態量化（`UD-Q4_K_XL` `Mean KLD ≈ 0.0375`，與 `BF16` 差距 `< 0.5%`） |
+| **高階顯卡 `RTX 4090`** *(24G GDDR6X)* | **`22 ~ 24 GB` VRAM** | **`~180 ~ 225 tok/s`** | **`~140 ~ 170 tok/s`** | 專家塞滿顯存、頻寬 `1,008 GB/s` 帶來極高單人吞吐 |
+| **Apple `Mac Studio Ultra`** *(統一記憶體)* | **`64 ~ 128 GB+` Unified** | **`~125 ~ 150+ tok/s`** | **`~100 ~ 130 tok/s`** | 大容量高頻寬統一記憶體（`M-Max 64G` 約 `65 ~ 95 tok/s`） |
+| **🎯 本專案黃金檔 (`UD-Q3_K_XL` / `Q3_K_M`)** | **`3.5 ~ 3.9 GiB` VRAM** *(+15G RAM)* | **`25.1 ~ 29.2 tok/s`** | **`25.9 ~ 40.0 tok/s`** | **日常與程式開發無感降智**（8 位數心算精確命中，僅極限學術基準約差 `1%~2%`） |
+| **🎯 本專案極限檔 (`UD-IQ2_XXS`)** | **僅 `1.77 ~ 2.98 GiB` VRAM** *(+11.5G RAM)* | **`27.1 ~ 36.2 tok/s`** | — | **2-bit 省資源妥協檔**：對話與看圖流暢，但精細 8 位數心算開始出現尾數誤差 |
+
+---
+
+## 三、適用與不適用的模型型態（選模邊界）
+
+* ✅ **完全適用**：**混合／滑動視窗注意力 ＋ 高稀疏比 MoE（型號帶 `-A3B` / `-A4B`，每字啟用 `≤ 4B`）**，且專家總重能放進主機可用 RAM（`9 ~ 17 GiB`）的模型 —— 如 **`Qwen4-35B-A3B`**、**`Gemma-4-26B-A4B`**、`Qwen3.5-35B-A3B`、`Qwen3-30B-A3B`。
+* ⚠️ **半適用（長文讀取慢）**：專家高達 `40G+` 遠超主機 RAM 的超巨型 MoE（如 `125B+`，短聊 `7~10 tok/s`，但無法開 GPU 批次預填導致讀長文僅 `~15 tok/s`）。
+* ❌ **完全不適用**：**傳統稠密模型（Dense，型號無 `A3B/A4B`，如 `Gemma-4-31B`、`Gemma-3-27B`、`Qwen3.5-27B`、`Llama-3-70B`）** —— `--cpu-moe` 無效，溢出顯存後每字必讀十幾 GB 系統記憶體，速度必卡在 `2 ~ 5 tok/s`。
+
+---
+
+## 四、本專案雙平台實測數值總表
+
+| 項目 | 🖥️ **平台 A：個人桌機（已完成實測）** | 💻 **平台 B：個人筆電（待補測對照）** |
 | :--- | :--- | :--- |
-| **CPU** | Intel Core i7-14700KF（20C / 28T） | *(待補測)* |
-| **系統記憶體 (RAM)** | 32 GB DDR5-5600（雙通道） | *(待補測)* |
-| **GPU 與匯流排** | RTX 4080 SUPER（PCIe 4.0 x16，以硬體氣球鎖死顯存上限 `1.85G ~ 4.05G`） | RTX 4060 8GB（，PCIe 4.0 x8） |
-| **SSD** | Crucial P3 Plus 1TB PCIe 4.0 NVMe SSD | *(待補測)* |
-| **推論引擎** | `llama.cpp b12977` (CUDA 13.5) | `llama.cpp b12977+` (CUDA 12.4 / 13.5) |
+| **CPU / RAM** | Intel Core i7-14700KF（20C/28T）＋ 32 GB DDR5-5600 雙通道 | *(待補測)* |
+| **GPU / SSD** | RTX 4080 SUPER（PCIe 4.0 x16，氣球鎖死顯存上限 `1.85G~4.05G`）＋ 1TB NVMe | RTX 4060 8GB（PCIe 4.0 x8）＋ NVMe SSD |
 
----
-
-## 三、平台 A（本機桌機）各檔位實測數值總表
-
-### 1. `Qwen4-35B-A3B`（總參數 `55.5B` = `35B` MoE + `20.48B` SSD Engram）
+### 1. 平台 A（個人桌機）`Qwen4-35B-A3B` 各檔位實測數據
 
 | 檔位名稱 | 量化 / 視窗 | 關鍵參數 (`-b` / `-ub` / `-ot`) | 閒置顯存 | **峰值顯存 (`VRAM`)** | **RAM Working Set** *(Commit)* | **6.7K 長文讀取 (`Prefill`)** | **長文吐字 (`Decode`)** | **程式吐字 (`Decode`)** | **1080p 讀圖 (`TTFT`)** | **8 位數算數** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,18 +61,14 @@
 | **🧪 3. 極限檔 + `MTP`** | `UD-IQ2_XXS` / `16K` | `2048/1024` + `draft-mtp` *(對照組)* | `2,995 MiB` | **`3,245 MiB` (`3.17 GiB`)** | `12.37 GiB` *(6.30G)* | `832.1 tok/s` (`8.13s`) | `34.8 tok/s` | `35.3 tok/s` | — | ❌ *(微偏)* |
 | **🏆 4. 黃金甜點檔** | `UD-Q3_K_XL` / **`32K`** | `4096/2048`，退詞表+第 `0, 2, 40` 層 | `3,578 MiB` | **`3,738 MiB` (`3.65 GiB`)** | `15.24 GiB` *(6.12G)* | **`526.7 tok/s`** (`12.83s`) | **`29.2 tok/s`** | **`25.1 tok/s`** | **`5.51s`** *(熱態)* | ✅ **精確** |
 
-### 2. `Gemma-4-26B-A4B`（總參數 `26B`，每字啟用 `3.8B`）
+### 2. 平台 A（個人桌機）`Gemma-4-26B-A4B` 各檔位實測數據
 
 | 檔位名稱 | 量化 / 視窗 | 關鍵參數 (`-b` / `-ub` / `-ot`) | **峰值顯存 (`VRAM`)** | **RAM Working Set** *(Commit)* | **長文讀取 (`Prefill`)** | **回答吐字 (`Decode`)** | **2K 讀圖 (`TTFT`)** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **🔥 極限檔 (`3g_8g`)** | `UD-Q3_K_M` / `12K` | `1024/512`，退 8 層 SWA 主幹 | **`2.60 ~ 2.92 GiB`** | `9.0 ~ 11.09 GiB` *(5.47G)* | **`454.4 ~ 506.0 tok/s`** | **`18.3 ~ 23.7 tok/s`** | **`3.77 ~ 5.29s`** |
 | **🏆 黃金檔 (`4g_15g`)** | `UD-Q3_K_M` / **`40K`** | `4096/2048`，僅退第 `0, 1` 層 SWA | **`3.49 ~ 3.97 GiB`** | `14.02 ~ 14.43 GiB` *(7.25G)* | **`1,080.5 ~ 1,442.7 tok/s`** | **`25.9 ~ 40.0 tok/s`** | **`~3.3 ~ 4.5s`** |
 
----
-
-## 四、平台 B（筆電端）同檔位實測對照表 *(預留待補測)*
-
-在另一台筆電下載完任一檔模型後，直接執行 **`python benchmarks/run_lowvram_bench.py`**，腳本會自動偵測已下載的模型跑完測試，並在終端機印出可直接貼入下表的 Markdown 表格列（更多對照細節見 **[docs/BENCHMARKS_ZH.md](docs/BENCHMARKS_ZH.md)**）：
+### 3. 平台 B（個人筆電）`Qwen4-35B-A3B` 實測對照表 *(預留待補測)*
 
 | 測試檔位 (`Qwen4-35B-A3B`) | 閒置顯存 | **峰值顯存 (`VRAM`)** | **RAM Working Set** | **6.7K 長文讀取 (`Prefill` / `TTFT`)** | **長文吐字 (`Decode`)** | **程式吐字 (`Decode`)** | **8 位數算數** |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -67,25 +80,20 @@
 
 ---
 
-## 五、快速啟動與壓測指令
+## 五、快速啟動與跨機壓測指令
 
 ```bash
-# 1. 安裝基本依賴
 pip install -r requirements.txt
-
-# 2. 下載最新支援 Qwen4 之 llama.cpp CUDA 執行檔 (--cuda 12.4 或 13.5 依 nvidia-smi 選擇)
 python examples/qwen4_35b/upgrade_llama_cpp.py --cuda 12.4 --dest ./bin_qwen4
-
-# 3. 下載模型雙分片與 mmproj-F16 (--quant 可選 UD-Q3_K_XL / UD-IQ3_XXS / UD-IQ2_XXS)
 python examples/qwen4_35b/download_qwen4.py --quant UD-Q3_K_XL --models-dir ./models/qwen4_35b
 
-# 4A. 日常啟動推論伺服器 (--profile golden_q3 / golden_iq3 / extreme_iq2_lowvram / extreme_iq2_fast)
+# 啟動推論服務 (--profile golden_q3 / golden_iq3 / extreme_iq2_lowvram / extreme_iq2_fast)
 python examples/qwen4_35b/start_qwen4_server.py --profile golden_q3 --port 8081
 
-# 4B. 在新機器自動跑標準化壓測並輸出 Markdown 表格列
+# 在另一台電腦自動偵測規格、跑完標準化壓測並印出 Markdown 表格列：
 python benchmarks/run_lowvram_bench.py
 ```
 
-* 詳細原理與調校配方：[docs/PRINCIPLES_AND_TUNING_ZH.md](docs/PRINCIPLES_AND_TUNING_ZH.md)
-* 雙平台完整基準表：[docs/BENCHMARKS_ZH.md](docs/BENCHMARKS_ZH.md)
+* 完整原理解析、與滿血版差距及選模邊界：[docs/PRINCIPLES_AND_TUNING_ZH.md](docs/PRINCIPLES_AND_TUNING_ZH.md)
+* 雙平台與高顯存外部參考完整基準表：[docs/BENCHMARKS_ZH.md](docs/BENCHMARKS_ZH.md)
 * 模型安裝指南：[docs/DEPLOY_QWEN4_35B_ZH.md](docs/DEPLOY_QWEN4_35B_ZH.md) ｜ [docs/DEPLOY_GEMMA4_26B_ZH.md](docs/DEPLOY_GEMMA4_26B_ZH.md)
